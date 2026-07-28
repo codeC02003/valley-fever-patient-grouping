@@ -1,0 +1,53 @@
+==============================================================================
+CLUSTER PROFILES
+==============================================================================
+
+Cluster 0  |  n=231  (38% of cohort)
+------------------------------------------------------------
+  age~43  severity~2.1  time_to_dx~51d
+  SDOH: housing~1.1 educ~1.1 support~1.2 access~0.9
+  Top employment=employed, occupation=outdoor_high, insurance=uninsured
+  Most distinctive:
+    - low access_to_care (d=-0.71)
+    - low social_support (d=-0.68)
+    - low housing_stability (d=-0.64)
+    - low education (d=-0.57)
+    - high time_to_diagnosis_days (d=+0.53)
+
+Cluster 1  |  n=104  (17% of cohort)
+------------------------------------------------------------
+  age~70  severity~2.0  time_to_dx~27d
+  SDOH: housing~2.0 educ~1.7 support~2.0 access~2.0
+  Top employment=retired, occupation=none, insurance=public
+  Most distinctive:
+    - high age (d=+1.47)
+    - employment_status=retired (59% vs 15%)
+    - high access_to_care (d=+0.36)
+    - low time_to_diagnosis_days (d=-0.32)
+    - occupation_risk=none (43% vs 13%)
+
+Cluster 2  |  n=65  (11% of cohort)
+------------------------------------------------------------
+  age~48  severity~2.2  time_to_dx~72d
+  SDOH: housing~1.6 educ~1.8 support~2.0 access~1.6
+  Top employment=employed, occupation=indoor, insurance=private
+  Most distinctive:
+    - high symptom_duration_days (d=+2.29)
+    - high time_to_diagnosis_days (d=+1.24)
+    - joint_pain 84% vs 22% baseline
+    - skin_lesions 74% vs 14% baseline
+    - high symptom_severity (d=+0.53)
+
+Cluster 3  |  n=200  (33% of cohort)
+------------------------------------------------------------
+  age~41  severity~0.8  time_to_dx~10d
+  SDOH: housing~2.4 educ~2.2 support~2.9 access~2.4
+  Top employment=employed, occupation=indoor, insurance=private
+  Most distinctive:
+    - low time_to_diagnosis_days (d=-0.89)
+    - low symptom_severity (d=-0.82)
+    - high social_support (d=+0.78)
+    - high access_to_care (d=+0.67)
+    - low symptom_duration_days (d=-0.64)
+
+==============================================================================

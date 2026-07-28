@@ -1,0 +1,2 @@
+method,mean_ARI,std_ARI,n_boot
+kmeans,0.9778001527360164,0.016722469596037494,20

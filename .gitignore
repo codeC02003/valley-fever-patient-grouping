@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.venv*/
+venv/
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+
+# Keep the outputs/ directory tracked (they are part of the submission),
+# but ignore any scratch files.
+outputs/**/*.tmp

@@ -1,0 +1,126 @@
+
+##############################################################################
+# 1. Generate synthetic Valley Fever cohort
+##############################################################################
+Cohort: 600 patients x 21 features
+Hidden ground-truth group prevalence:
+archetype
+mild_well_resourced                 0.280
+occupational_working_poor           0.245
+severe_pulmonary_under_resourced    0.200
+chronic_disseminated                0.142
+older_comorbid                      0.133
+
+##############################################################################
+# 2. Select number of clusters k
+##############################################################################
+   silhouette  davies_bouldin  calinski_harabasz  n_clusters   inertia
+k                                                                     
+2       0.160           2.194            119.019           2  3787.714
+3       0.170           1.936            118.883           3  3248.001
+4       0.185           1.706            119.255           4  2837.999
+5       0.161           2.031            104.410           5  2668.511
+6       0.118           2.206             89.740           6  2587.226
+7       0.117           2.262             79.845           7  2512.109
+8       0.111           2.386             72.920           8  2438.787
+
+-> silhouette-optimal k = 4   (true #groups = 5)
+
+##############################################################################
+# 3. Compare clustering methods at k=4
+##############################################################################
+                      space  silhouette  davies_bouldin  calinski_harabasz  n_clusters    ARI    AMI  V_measure
+method                                                                                                         
+kmeans               vector       0.185           1.706            119.255           4  0.657  0.725      0.727
+agglomerative_ward   vector       0.179           1.692            114.877           4  0.662  0.748      0.750
+gmm                  vector       0.112           2.102             76.863           4  0.481  0.568      0.571
+agglomerative_gower   gower       0.124           2.018             71.037           4  0.534  0.661      0.663
+kprototypes             raw       0.144           2.043             95.286           4  0.436  0.499      0.502
+
+-> selected method: kmeans
+
+##############################################################################
+# 4. Bootstrap stability of the selected method
+##############################################################################
+mean bootstrap ARI = 0.971 (+/- 0.021, n=20)
+
+##############################################################################
+# 5. Profile clusters into clinical personas
+##############################################################################
+==============================================================================
+CLUSTER PROFILES
+==============================================================================
+
+Cluster 0  |  n=234  (39% of cohort)
+------------------------------------------------------------
+  age~43  severity~2.1  time_to_dx~48d
+  SDOH: housing~1.2 educ~1.0 support~1.2 access~0.9
+  Top employment=employed, occupation=outdoor_high, insurance=uninsured
+  Most distinctive:
+    - low access_to_care (d=-0.73)
+    - low social_support (d=-0.67)
+    - low education (d=-0.61)
+    - low housing_stability (d=-0.59)
+    - high time_to_diagnosis_days (d=+0.41)
+
+Cluster 1  |  n=108  (18% of cohort)
+------------------------------------------------------------
+  age~70  severity~2.0  time_to_dx~26d
+  SDOH: housing~2.0 educ~1.7 support~2.0 access~2.1
+  Top employment=retired, occupation=none, insurance=public
+  Most distinctive:
+    - high age (d=+1.42)
+    - high access_to_care (d=+0.43)
+    - employment_status=retired (57% vs 14%)
+    - low time_to_diagnosis_days (d=-0.34)
+    - occupation_risk=none (47% vs 14%)
+
+Cluster 2  |  n=179  (30% of cohort)
+------------------------------------------------------------
+  age~41  severity~0.8  time_to_dx~9d
+  SDOH: housing~2.5 educ~2.3 support~3.1 access~2.4
+  Top employment=employed, occupation=indoor, insurance=private
+  Most distinctive:
+    - low time_to_diagnosis_days (d=-0.91)
+    - high social_support (d=+0.90)
+    - low symptom_severity (d=-0.89)
+    - high access_to_care (d=+0.73)
+    - low symptom_duration_days (d=-0.68)
+
+Cluster 3  |  n=79  (13% of cohort)
+------------------------------------------------------------
+  age~50  severity~2.2  time_to_dx~74d
+  SDOH: housing~1.6 educ~1.8 support~2.0 access~1.5
+  Top employment=employed, occupation=indoor, insurance=private
+  Most distinctive:
+    - high symptom_duration_days (d=+2.12)
+    - high time_to_diagnosis_days (d=+1.31)
+    - joint_pain 86% vs 22% baseline
+    - skin_lesions 71% vs 14% baseline
+    - high symptom_severity (d=+0.53)
+
+==============================================================================
+
+Discovered cluster vs TRUE archetype (rows=cluster, cols=truth):
+archetype  chronic_disseminated  mild_well_resourced  occupational_working_poor  older_comorbid  severe_pulmonary_under_resourced
+cluster                                                                                                                          
+0                             2                    0                        134               0                                98
+1                             3                    3                          1              80                                21
+2                             2                  165                         12               0                                 0
+3                            78                    0                          0               0                                 1
+
+Final external agreement — ARI=0.657 AMI=0.725 V=0.727
+
+##############################################################################
+# 6. Write figures
+##############################################################################
+  wrote outputs/figures/01_k_selection.png
+  wrote outputs/figures/02_pca_projection.png
+  wrote outputs/figures/03_silhouette.png
+  wrote outputs/figures/04_method_comparison.png
+  wrote outputs/figures/05_profile_heatmap.png
+
+##############################################################################
+# Done
+##############################################################################
+Tables -> outputs/tables/   Figures -> outputs/figures/
