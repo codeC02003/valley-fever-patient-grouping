@@ -1,38 +1,37 @@
 # Valley Fever Patient Grouping
 
-Unsupervised grouping of Valley Fever (Coccidioidomycosis) patients from
-**symptoms + social determinants of health (SDOH)**, built for the GRA
-assessment. The emphasis here is on *design choices, assumptions, and a
-defensible evaluation strategy* — the code is the vehicle for the reasoning.
+This is my submission for Project Option 2. The task is to take structured
+patient data (symptoms and social determinants of health) and automatically
+group similar patients together, then argue how you'd judge whether the groups
+are any good.
 
----
+Most of the interesting work here isn't the clustering call itself, which is a
+few lines of scikit-learn. It's the decisions around it: how to handle a mix of
+data types, which algorithm's assumptions actually fit the data, and how to
+evaluate groupings when you have no ground truth to check against. I've tried to
+make those decisions explicit rather than burying them.
 
-## TL;DR
+## What it does
 
-- Generates a realistic **synthetic cohort** of 600 patients from five
-  clinically-motivated patient *archetypes* (hidden ground truth held out for
-  validation only).
-- Preprocesses **mixed-type** data (numeric / ordinal / binary / categorical)
-  *by type*, and provides a hand-written **Gower distance** for honest mixed-type
-  similarity.
-- Compares **five clustering methods** (K-Means, Ward, GMM, Agglomerative-on-Gower,
-  K-Prototypes) on a common footing.
-- Chooses `k` with **internal validity** metrics, then evaluates the winner with
-  **bootstrap stability** and (because the data is synthetic) **external agreement**.
-- Profiles each cluster into an **interpretable clinical persona** — the bridge
-  from statistics to research usefulness.
+Running `python run.py` generates a synthetic cohort of Valley Fever patients,
+selects a number of clusters, compares several clustering methods, checks how
+stable the result is, and writes out a profile of each patient group along with
+figures. A short summary:
 
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python run.py            # writes tables + figures to ./outputs/
-```
+- Synthetic data comes from five clinically-motivated patient types, with the
+  true type held out and used only to check the results afterward.
+- Features are preprocessed by type (numeric, ordinal, binary, categorical),
+  and there's a from-scratch Gower distance for the methods that work directly
+  on mixed data.
+- Five clustering methods are compared: K-Means, Ward, Gaussian mixture,
+  agglomerative on Gower distance, and K-Prototypes.
+- `k` is chosen from internal metrics, and the chosen solution is checked with
+  bootstrap stability and (since the data is synthetic) agreement with the true
+  patient types.
+- Each cluster is turned into a readable profile so a person can judge whether
+  it means anything.
 
----
-
-## Running & verifying
-
-### Install and run
+## Setup
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -40,286 +39,195 @@ pip install -r requirements.txt
 python run.py
 ```
 
-The console prints k-selection, the method comparison, bootstrap stability, and
-the cluster personas; all figures/tables are written to `outputs/`.
+The run prints the k-selection scan, the method comparison, the stability
+result, and the cluster profiles to the console, and writes tables and figures
+into `outputs/`.
 
-### CLI options
+There are a few flags if you want to poke at it:
 
 | flag | default | meaning |
 |------|---------|---------|
 | `--n` | 600 | number of synthetic patients |
-| `--seed` | 42 | RNG seed (controls full reproducibility) |
-| `--kmin` / `--kmax` | 2 / 8 | range of k scanned during selection |
-| `--missing` | 0.0 | fraction of cells blanked to test missing-data handling |
+| `--seed` | 42 | random seed |
+| `--kmin` / `--kmax` | 2 / 8 | range of k to scan |
+| `--missing` | 0.0 | fraction of cells to blank out, to test missing-data handling |
 
 ```bash
-python run.py --n 1000 --seed 7        # larger cohort, different seed
-python run.py --missing 0.10           # inject 10% missing values
+python run.py --n 1000 --seed 7
+python run.py --missing 0.10
 ```
 
-### View the outputs
+Each module also runs on its own if you want to inspect one piece, e.g.
+`cd src && python -m valley_fever.clustering`.
 
-```bash
-open outputs/figures/                  # macOS — or: xdg-open (Linux)
-cat  outputs/tables/cluster_report.txt # text personas
-```
+## Design choices
 
-| open this | to see |
-|---|---|
-| `outputs/figures/01_k_selection.png` | why k was chosen (elbow + silhouette) |
-| `outputs/figures/02_pca_projection.png` | discovered clusters vs true archetypes |
-| `outputs/figures/05_profile_heatmap.png` | what defines each cluster |
+**Synthetic data from patient types, not random features.** Since real patient
+data isn't available, I generate it. The important part is that I generate it
+from five patient types rather than sampling each feature independently.
+Independent features would produce no real groups to find, which would make the
+whole exercise circular. The five types (defined in `src/valley_fever/data.py`)
+are roughly: severe-pulmonary-under-resourced, mild-well-resourced,
+chronic-disseminated, occupational-working-poor, and older-comorbid. I keep the
+type label hidden from the algorithms and only use it at the end to check
+whether the clustering recovered something sensible.
 
-### Verify it's working correctly
+I also spread the distinguishing signal across different features for different
+types. Some types differ mainly in their symptoms, others mainly in their social
+determinants. That forces the pipeline to use the whole feature space instead of
+latching onto one obvious variable.
 
-**1 — Each module runs standalone** (quick smoke test):
+**Handling the data types properly.** This was the decision I spent the most
+time on. The features are a mix: numeric (age, symptom duration), ordinal
+(severity and the SDOH scales), binary (individual symptoms), and categorical
+(employment, occupation, insurance). If you one-hot everything and run K-Means on
+the raw values, two things go wrong: the large numeric columns dominate the
+Euclidean distance, and an ordinal like education gets torn into unordered
+dummies. So each type is handled separately in `preprocessing.py`:
 
-```bash
-cd src
-python -m valley_fever.data           # cohort + true group prevalence
-python -m valley_fever.preprocessing  # vectorized shape + Gower matrix range
-python -m valley_fever.clustering     # cluster sizes for all 5 methods
-python -m valley_fever.evaluation     # k-scan, method comparison, stability
-python -m valley_fever.profiling      # cluster personas
-cd ..
-```
+- numeric: median-impute, then z-score so no single column dominates
+- ordinal: median-impute, then scale to [0, 1] to keep the ordering
+- binary: leave as 0/1
+- categorical: one-hot
 
-**2 — Reproducibility** — the same seed must give identical numbers:
+**Comparing methods instead of picking one.** Different algorithms assume
+different things about cluster shape, so I fit several and let the metrics
+decide (`clustering.py`): K-Means (spherical clusters, fast baseline),
+agglomerative Ward (hierarchical, no sphericity assumption), Gaussian mixture
+(soft assignments, gives per-patient membership probabilities), agglomerative on
+Gower distance, and K-Prototypes (works on the raw mixed table directly).
 
-```bash
-python run.py --seed 42 > /tmp/a.txt 2>&1
-python run.py --seed 42 > /tmp/b.txt 2>&1
-diff <(grep -v 'wrote\|Tables' /tmp/a.txt) <(grep -v 'wrote\|Tables' /tmp/b.txt) \
-  && echo "REPRODUCIBLE"
-```
-
-**3 — Robustness** — how selection behaves across seeds and with missing data
-(see the note below on seed-sensitivity):
-
-```bash
-for s in 7 42 99; do python run.py --seed $s 2>&1 \
-  | grep -E "silhouette-optimal|mean bootstrap|Final external"; done
-python run.py --missing 0.10 2>&1 | grep -E "mean bootstrap|Final external"
-```
-
-**What correct output looks like:**
-
-| signal | typical (seeds 7, 42) | why it matters |
-|---|---|---|
-| bootstrap stability (mean ARI) | ~0.95+ | clusters are trustworthy, not noise |
-| external ARI | ~0.5–0.7 | recovers real structure but *not* perfectly — by design (overlap) |
-| silhouette-optimal k | 4 (truth is 5) | the headline finding — metrics disagree with truth |
-| same seed, run twice | identical | scientifically reproducible |
-| fresh-venv install | no errors | any reviewer can reproduce |
-
-> **Note — silhouette is seed-sensitive here, and that is a finding, not a bug.**
-> On most seeds silhouette selects k=4 with high stability. On some seeds (e.g.
-> `--seed 99`) it collapses to **k=2** with low stability (mean ARI ≈ 0.6) and low
-> external ARI. This is the *same lesson as the k=4-vs-5 merge, amplified*: when
-> groups overlap, a single internal metric on a single sample is unreliable. The
-> principled fix — and a concrete real-world extension — is **consensus / gap-
-> statistic k-selection across many seeds and resamples**, plus clinician review,
-> rather than trusting one silhouette curve. The bootstrap-stability check in this
-> pipeline is exactly what flags the k=2 solution as untrustworthy.
-
----
-
-## Problem framing
-
-We are given, per patient, structured **symptoms** and **SDOH** (housing
-stability, employment, education, social support, access to care) and asked to
-*automatically create groups of patients who are similar to each other and
-distinct from other groups*, then argue how we'd judge those groups.
-
-This is an **unsupervised** problem: there is no label to predict. The research
-value is in discovering subgroups that (a) are internally coherent, (b) are
-stable, and (c) map to something a clinician/epidemiologist can act on (e.g.
-"under-resourced patients with long time-to-diagnosis" is a target for outreach).
-
----
-
-## Design choices (and why)
-
-### 1. Synthetic data from latent archetypes — not random noise
-Real patient data is protected/unavailable, so we synthesize it. The key choice
-is to generate from **five personas** rather than sampling features
-independently. Independent sampling produces no clusters to find; personas
-produce realistic, *overlapping* structure. Each persona is defined in
-`src/valley_fever/data.py` (e.g. *severe-pulmonary-under-resourced*,
-*mild-well-resourced*, *chronic-disseminated*, *occupational-working-poor*,
-*older-comorbid*). We keep the persona label **hidden** and only use it to
-validate — mirroring how, in reality, we'd lean on clinical face validity.
-
-Deliberately, the separating signal lives in **different feature groups** for
-different personas — some differ mostly by symptoms, others mostly by SDOH — so
-the pipeline is forced to use the whole feature space, not just the loudest signal.
-
-### 2. Respect the data types — the single most important decision
-A naive "one-hot everything + K-Means on raw values" pipeline fails twice: big
-numerics (age, days) dominate Euclidean distance, and ordinals lose their order.
-Instead (`preprocessing.py`):
-
-| Type | Handling | Rationale |
-|------|----------|-----------|
-| numeric (age, durations) | median-impute → **z-score** | comparable scale, robust to outliers |
-| ordinal (severity, SDOH scales) | median-impute → **min-max [0,1]** | preserves ordering, comparable range |
-| binary (symptoms) | most-frequent impute, leave 0/1 | already comparable, order-free |
-| categorical (employment, occupation, insurance) | **one-hot** | no false ordering |
-
-### 3. Don't marry one algorithm — compare assumptions
-Each method encodes a different assumption, so we fit all and let the metrics
-decide (`clustering.py`):
-
-- **K-Means** — spherical, equal-variance; fast strong baseline.
-- **Agglomerative (Ward)** — hierarchical, no sphericity assumption.
-- **Gaussian Mixture** — soft/elliptical; yields per-patient *membership
-  probabilities* (clinically useful: "70% severe, 30% chronic").
-- **Agglomerative on Gower distance** — mixed-type-native, hierarchical.
-- **K-Prototypes** — clusters the **raw** mixed table directly (Huang's cost:
-  Euclidean on numerics + matching on categoricals).
-
-### 4. A transparent Gower distance
-Rather than depend on a fragile package, Gower distance is implemented directly
-(`preprocessing.gower_matrix`): per-feature normalized dissimilarity averaged
-across features, with missing values dropped pairwise. This gives every feature
-type an equal vote and is fully auditable for the write-up.
-
----
+**A hand-written Gower distance.** For the mixed-data methods I implemented Gower
+distance directly (`preprocessing.gower_matrix`) rather than pulling in another
+dependency. It averages a per-feature dissimilarity across all columns and drops
+missing values pairwise, so every feature type gets an equal say. Writing it out
+also keeps it transparent, which matters more than saving a few lines.
 
 ## Assumptions
 
-- **Synthetic data is a reasonable proxy** for the real feature *shape* (types,
-  ranges, plausible correlations). It is calibrated from domain knowledge of
-  Coccidioidomycosis, not from a real dataset.
-- Features are **MCAR** when we optionally inject missingness (`--missing`);
-  real data is likelier MAR/MNAR, which would need more careful imputation.
-- All features are treated as **equally important** a priori (no clinical
-  weighting). Feature weighting is an obvious real-world extension.
-- The number of true subgroups is **unknown to the algorithm**; `k` is selected
-  from data, and we sanity-check against the (hidden) truth.
+- The synthetic data is a stand-in for the shape of real intake data (types,
+  ranges, rough correlations), calibrated from what's known about
+  Coccidioidomycosis rather than from a real dataset.
+- When I inject missing values I treat them as missing-completely-at-random. Real
+  data is usually not that clean and would need more careful imputation.
+- All features are weighted equally to start. A clinician might reasonably weight
+  some symptoms or determinants more heavily.
+- The algorithms don't know the number of true groups. `k` is chosen from the
+  data and only sanity-checked against the held-out truth.
 
----
+## Evaluating the groups
 
-## Evaluation strategy — "quality *and* usefulness"
+The exercise asks specifically how you'd judge quality and usefulness. The catch
+is that in a real setting there's no ground truth, so I lean on three separate
+checks (`evaluation.py`):
 
-The assessment explicitly asks how we'd evaluate the groupings. In a real
-deployment we have **no ground truth**, so the strategy stacks three independent
-lenses (`evaluation.py`):
+1. Internal metrics, no labels needed: silhouette, Davies-Bouldin, and
+   Calinski-Harabasz. These drive the choice of `k` and the ranking of methods.
+2. Stability, also no labels: re-cluster 20 bootstrap subsamples and measure how
+   much the assignments agree with the full-data result (via ARI). A grouping
+   that reshuffles every time you resample isn't a real grouping, however good
+   its silhouette looks.
+3. Agreement with the true types. This one needs labels, so it only works here
+   because the data is synthetic. In practice it would be replaced by a
+   clinician looking at the profiles and saying whether they make sense.
 
-1. **Internal validity (no labels):** Silhouette (↑), Davies–Bouldin (↓),
-   Calinski–Harabasz (↑). Used to pick `k` and rank methods.
-2. **Stability (no labels):** re-cluster 20 bootstrap subsamples and measure
-   label agreement (ARI) with the full-data solution. A pretty-but-unstable
-   partition is not a real subgroup.
-3. **External validity (labels — available *only* because synthetic):** ARI,
-   AMI, V-measure vs the hidden archetypes. In the real world this is replaced
-   by **clinical face validity** — do the personas make sense to a domain expert?
+Usefulness is a judgment call on top of that, which is what `profiling.py` is
+for. A grouping is useful if it's interpretable, stable, and points to something
+you could act on, not just if the clusters are far apart in feature space. Each
+cluster is described by the features that most set it apart from the rest of the
+cohort.
 
-**Usefulness** is then a domain judgment, operationalized by `profiling.py`:
-groups are useful if they are *interpretable, actionable, and stable*, not merely
-separable. Each cluster is auto-described by its most distinctive features
-(standardized mean differences for numeric/ordinal, prevalence lift for
-binary/categorical).
+## Results
 
----
+On the default run (seed 42), the silhouette score is highest at k=4, even
+though there are really five patient types. The method comparison at k=4:
 
-## Results (default run, seed 42)
-
-**Choosing k.** Silhouette peaks at **k = 4** (see `outputs/figures/01_k_selection.png`),
-while the true number of personas is 5.
-
-**Method comparison at k = 4:**
-
-| method | space | silhouette | davies_bouldin | ARI | AMI |
+| method | space | silhouette | davies-bouldin | ARI | AMI |
 |---|---|---|---|---|---|
-| **kmeans** | vector | **0.185** | 1.706 | 0.657 | 0.725 |
+| kmeans | vector | 0.185 | 1.706 | 0.657 | 0.725 |
 | agglomerative_ward | vector | 0.179 | 1.692 | 0.662 | 0.748 |
 | kprototypes | raw | 0.144 | 2.043 | 0.436 | 0.499 |
 | agglomerative_gower | gower | 0.124 | 2.018 | 0.534 | 0.661 |
 | gmm | vector | 0.112 | 2.102 | 0.481 | 0.568 |
 
-K-Means / Ward lead on both internal and external metrics. **Bootstrap
-stability** of the winner is **mean ARI ≈ 0.97** — the partition barely moves
-under resampling, i.e. it's trustworthy.
+K-Means and Ward come out ahead on both the internal and the external metrics.
+Bootstrap stability for the winner is around 0.97, so the partition barely moves
+when you resample, which is reassuring.
 
-**An honest finding worth discussing:** the metrics prefer k=4 because two
-personas — *severe-pulmonary-under-resourced* and *occupational-working-poor* —
-overlap heavily in feature space (both are respiratory + under-resourced) and
-get merged into one cluster. This is visible in
-`outputs/figures/02_pca_projection.png` (their point clouds sit on top of each
-other). This is not a bug; it's a genuine property of the data and a good
-illustration of why we don't blindly trust a single metric — clinically we might
-*still* split them using a targeted feature (occupation/employment) or a
-supervised refinement.
+The k=4-vs-5 gap is worth dwelling on rather than hiding. Two of the types,
+severe-pulmonary-under-resourced and occupational-working-poor, overlap a lot in
+feature space (both are respiratory and under-resourced), so the metrics prefer
+to merge them into one cluster. You can see this in
+`outputs/figures/02_pca_projection.png`, where those two point clouds sit right
+on top of each other. It isn't a bug so much as a real property of the data, and
+it's a good reminder not to trust a single metric. If splitting those two groups
+mattered clinically, you'd probably use a targeted feature like occupation to do
+it rather than relying on the unsupervised score.
 
-**Discovered personas** (from `outputs/tables/cluster_report.txt`):
+The four groups that come out (from `outputs/tables/cluster_report.txt`):
 
-- **Cluster 0 — Under-resourced respiratory (39%)**: low access/support/education,
-  employed-outdoor-uninsured, long time-to-diagnosis. (Absorbs the two
-  overlapping severe/occupational archetypes.)
-- **Cluster 1 — Older / retired (18%)**: age ~70, retired, public insurance,
-  good access, short time-to-dx.
-- **Cluster 2 — Mild / well-resourced (30%)**: low severity, high support/access,
+- Under-resourced respiratory (~39%): low access, support, and education,
+  often employed outdoors and uninsured, long time to diagnosis. This is the
+  cluster that absorbs the two overlapping types.
+- Older / retired (~18%): around 70, retired, public insurance, good access,
+  quick diagnosis.
+- Mild / well-resourced (~30%): low severity, strong support and access,
   private insurance, fast diagnosis.
-- **Cluster 3 — Chronic / disseminated (13%)**: joint pain + skin lesions, very
-  long symptom duration and time-to-diagnosis.
+- Chronic / disseminated (~13%): joint pain and skin lesions, very long symptom
+  duration and time to diagnosis.
 
-See `outputs/figures/05_profile_heatmap.png` for the full profile at a glance.
+`outputs/figures/05_profile_heatmap.png` shows all of this at a glance.
 
----
+One more thing worth flagging: the silhouette choice of `k` is sensitive to the
+seed. Most seeds give k=4, but some (e.g. `--seed 99`) collapse to k=2 with much
+lower stability. That's the same overlap problem showing up more strongly, and
+it's exactly the kind of thing the stability check is there to catch. The real
+fix would be to choose `k` by consensus across many seeds and resamples rather
+than from one silhouette curve.
 
-## Figures (in `outputs/figures/`)
+## Figures
+
+All written to `outputs/figures/`:
 
 | file | what it shows |
 |---|---|
-| `01_k_selection.png` | elbow (inertia) + silhouette vs k |
-| `02_pca_projection.png` | PCA scatter: discovered clusters vs true archetypes |
-| `03_silhouette.png` | per-sample silhouette (spot thin/negative clusters) |
-| `04_method_comparison.png` | methods scored on silhouette / ARI / AMI |
+| `01_k_selection.png` | inertia and silhouette across values of k |
+| `02_pca_projection.png` | PCA scatter, discovered clusters next to true types |
+| `03_silhouette.png` | per-sample silhouette |
+| `04_method_comparison.png` | methods scored on silhouette, ARI, AMI |
 | `05_profile_heatmap.png` | standardized feature means per cluster |
 
----
-
-## Project layout
+## Layout
 
 ```
 valley-fever-clustering/
-├── run.py                     # end-to-end CLI pipeline
+├── run.py                  end-to-end pipeline
 ├── requirements.txt
 ├── src/valley_fever/
-│   ├── data.py                # synthetic generator + archetypes + schema
-│   ├── preprocessing.py       # type-aware transformer + Gower distance
-│   ├── clustering.py          # 5 clustering methods
-│   ├── evaluation.py          # internal/external metrics, k-selection, stability
-│   ├── profiling.py           # cluster -> clinical persona
-│   └── viz.py                 # all figures
-└── outputs/                   # tables + figures (regenerated by run.py)
+│   ├── data.py             synthetic generator and feature schema
+│   ├── preprocessing.py    type-aware preprocessing and Gower distance
+│   ├── clustering.py       the five clustering methods
+│   ├── evaluation.py       metrics, k-selection, stability
+│   ├── profiling.py        cluster profiles / personas
+│   └── viz.py              figures
+└── outputs/                tables and figures (regenerated by run.py)
 ```
 
-Each module is runnable standalone (`python -m valley_fever.<module>` from
-`src/`) for quick inspection.
+## Limitations and where I'd take it next
 
----
+- The whole thing is validated on data I designed. On real EHR data I'd drop the
+  external metric entirely, rely on stability plus clinician review, expect
+  messier missingness that needs proper imputation (e.g. MICE), and watch out for
+  coding or site artifacts creating fake clusters.
+- Features are weighted equally here. Letting clinical knowledge weight them, or
+  learning weights, would likely help.
+- The mixed-data side could go further. Gower distance feeding HDBSCAN
+  (density-based, no fixed k, handles noise) is a natural next step.
+- The k=4-vs-5 issue shows that picking `k` from one metric on one sample is
+  fragile near overlapping groups. Consensus selection across seeds plus a
+  clinician's input would firm it up.
+- Ultimately the groups should be judged by whether they help a real decision,
+  like targeting outreach to the under-resourced, slow-to-diagnosis cluster.
 
-## Limitations & real-world extensions
-
-- **Synthetic ≠ real.** The pipeline is validated on data whose structure we
-  designed. On real EHR data we'd (1) drop external metrics and rely on
-  stability + clinician review, (2) expect messier missingness and need MICE /
-  model-based imputation, (3) watch for site/coding artifacts driving spurious
-  clusters.
-- **Feature weighting / selection.** Clinicians may weight symptoms and SDOH
-  differently; consistent-clustering or supervised-informed weighting would help.
-- **Mixed-data methods deserve more.** Gower + HDBSCAN (density-based, no fixed
-  k, native noise handling) is a strong next step, as is a Gower→UMAP embedding.
-- **Number of groups.** k=4 vs 5 shows metric selection is fragile near
-  overlapping groups; a consensus/gap-statistic approach and clinician input
-  would firm this up.
-- **Actionability.** The end goal is targeted intervention (e.g. outreach to the
-  under-resourced long-time-to-diagnosis cluster); groupings should ultimately be
-  judged by whether they improve a downstream decision.
-
----
-
-*Reproducibility:* everything is seeded (`--seed`, default 42). Re-running
-`python run.py` regenerates all tables and figures deterministically.
+Everything is seeded, so re-running `python run.py` reproduces the same tables
+and figures.

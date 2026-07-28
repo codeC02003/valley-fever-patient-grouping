@@ -1,28 +1,21 @@
 """Synthetic Valley Fever patient data generator.
 
-Why synthetic data?
---------------------
-The exercise asks us to group patients by symptoms and social determinants of
-health (SDOH). Real clinical data is protected and unavailable, so we generate
-realistic synthetic patients. Crucially, we generate them from a small set of
-latent *archetypes* (clinical + social personas). This gives us two things:
+Real clinical data isn't available for this exercise, so I generate patients
+instead. The key idea is to generate them from a handful of patient "types"
+rather than sampling each feature on its own. Independent features wouldn't have
+any real group structure to find. Building from types gives a realistic mix of
+numeric, ordinal, binary, and categorical features, and it also gives each
+patient a hidden true-type label. That label never goes into the clustering; I
+only use it afterward to check whether the clustering recovered something
+sensible (via ARI / AMI). A real deployment wouldn't have that label, which is
+why the evaluation code also relies on internal metrics and stability.
 
-1. A realistic mixed-type feature space (numeric, ordinal, categorical, binary)
-   that mirrors what an EHR + social-history intake would produce.
-2. A hidden ground-truth label for each patient. We NEVER feed this label to the
-   clustering algorithms. Instead we hold it out and use it to *validate* that
-   our unsupervised methods recover clinically meaningful structure (via ARI /
-   AMI). In a real deployment we would not have this luxury, which is exactly
-   why the evaluation module also leans on internal metrics + stability +
-   clinical face validity.
-
-Domain notes (Coccidioidomycosis / "Valley Fever")
---------------------------------------------------
-Endemic fungal infection of the US Southwest (esp. Arizona/California). Clinical
-course ranges from asymptomatic, to a self-limiting flu-like illness, to severe
-pneumonia, to disseminated disease (skin, joints, CNS). Outcomes and time-to-care
-are strongly modulated by social determinants (housing, employment, access to
-care), which is precisely the intersection this exercise targets.
+Some domain background: Valley Fever (Coccidioidomycosis) is a fungal infection
+common in the US Southwest. It ranges from asymptomatic, to a flu-like illness,
+to severe pneumonia, to disseminated disease affecting skin and joints. How
+quickly someone is diagnosed and how well they do is tied to social factors like
+housing, employment, and access to care, which is the intersection this exercise
+is about.
 """
 
 from __future__ import annotations

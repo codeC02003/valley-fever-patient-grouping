@@ -1,21 +1,18 @@
 """Type-aware preprocessing and a Gower distance implementation.
 
-Design rationale
-----------------
-The single most important modeling decision in this problem is *respecting data
-types*. A naive pipeline that one-hot encodes everything and runs K-Means on raw
-values will (a) let large-magnitude numerics (age, days) dominate the Euclidean
-distance, and (b) treat a 3-level ordinal like `education` as three unordered
-dummies, discarding the ordering. We handle each type deliberately:
+The main thing this module gets right is treating each feature according to its
+type. If you one-hot everything and run K-Means on the raw values, the big
+numeric columns (age, days) end up dominating the Euclidean distance, and an
+ordinal like education loses its ordering when it's split into dummies. So:
 
-- numeric   -> standardized (z-score) so no single feature dominates distance
-- ordinal   -> min-max scaled to [0, 1] (preserves order, comparable range)
-- binary    -> left as 0/1 (already comparable, order-free)
-- categorical -> one-hot for the vector-space methods (K-Means/GMM/PCA)
+- numeric: z-score, so no single feature dominates the distance
+- ordinal: min-max to [0, 1], which keeps the ordering and a comparable range
+- binary: leave as 0/1
+- categorical: one-hot for the vector-space methods (K-Means, GMM, PCA)
 
-For methods that can natively handle mixed data we ALSO provide Gower distance,
-which computes a per-feature normalized dissimilarity and averages across
-features — giving numeric, ordinal, binary, and categorical columns equal say.
+For the methods that handle mixed data directly there's also a Gower distance,
+which computes a normalized dissimilarity per feature and averages them, so every
+feature type gets an equal say.
 """
 
 from __future__ import annotations

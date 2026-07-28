@@ -1,28 +1,22 @@
-"""Cluster evaluation: how good and how useful are the groups?
+"""Evaluating the clusters: are they any good, and are they useful?
 
-The exercise explicitly asks how we would *evaluate the quality and usefulness*
-of the patient groupings. In a real deployment we do NOT have ground-truth
-labels, so a defensible evaluation strategy combines three independent lenses:
+The exercise asks how you'd judge quality and usefulness. Since a real setting
+has no ground-truth labels, I use three separate checks:
 
-1. Internal validity (no labels needed)
-   - Silhouette      : cohesion vs separation, higher is better  (range -1..1)
-   - Davies-Bouldin  : avg similarity to nearest cluster, LOWER is better
-   - Calinski-Harabasz: between/within dispersion ratio, higher is better
-   These drive model + k selection.
+1. Internal metrics (no labels): silhouette (higher is better), Davies-Bouldin
+   (lower is better), and Calinski-Harabasz (higher is better). These drive the
+   choice of method and k.
 
-2. Stability (no labels needed)
-   - Re-cluster on bootstrap resamples and measure label agreement (ARI) with
-     the reference solution. Unstable clusters that reshuffle under resampling
-     are not trustworthy subgroups, regardless of a good silhouette.
+2. Stability (no labels): re-cluster bootstrap resamples and measure how much
+   the labels agree (ARI) with the full-data result. Clusters that reshuffle
+   every time you resample aren't trustworthy, however good the silhouette.
 
-3. External validity (labels needed — available here ONLY because data is
-   synthetic; stands in for "clinical face validity" in the real world)
-   - Adjusted Rand Index, Adjusted Mutual Information, V-measure vs the hidden
-     archetypes. This tells us whether the unsupervised structure matches known
-     clinical/social personas.
+3. Agreement with the true types (needs labels, so it only works here because
+   the data is synthetic): ARI, AMI, and V-measure against the hidden types. In
+   the real world this step is replaced by a clinician judging the profiles.
 
-`usefulness` is ultimately a domain judgment (see profiling.py): groups are
-useful if they are interpretable, actionable, and stable — not merely separable.
+Usefulness is ultimately a domain call (see profiling.py): a grouping is useful
+if it's interpretable, stable, and actionable, not just if the clusters separate.
 """
 
 from __future__ import annotations

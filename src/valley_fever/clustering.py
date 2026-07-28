@@ -1,23 +1,19 @@
-"""Clustering methods compared head-to-head.
+"""The clustering methods, compared side by side.
 
-We deliberately fit several algorithms rather than committing to one, because
-each embodies a different assumption about cluster shape and data type:
+I fit several algorithms instead of committing to one, because each assumes
+something different about cluster shape and data type:
 
-- KMeans          : spherical, equal-variance clusters in the one-hot vector
-                    space. Fast, strong baseline, needs k.
-- Agglomerative   : hierarchical (Ward on the vector space). No spherical
-                    assumption; produces a dendrogram-style nested structure.
-- GaussianMixture : soft, elliptical clusters; gives per-patient membership
-                    probabilities (useful clinically — "70% severe, 30% chronic").
-- KPrototypes     : operates on the RAW mixed-type table using Huang's cost
-                    (Euclidean on numerics + matching on categoricals). This is
-                    the method most faithful to the data's true structure.
-- Agglomerative on Gower : hierarchical clustering on the precomputed Gower
-                    dissimilarity — a second mixed-type-native approach and a
-                    good cross-check on KPrototypes.
+- KMeans: spherical, equal-variance clusters in the one-hot vector space. Fast
+  baseline, needs k.
+- Agglomerative (Ward): hierarchical, no spherical assumption.
+- GaussianMixture: soft, elliptical clusters, and it gives per-patient
+  membership probabilities, which can be useful clinically.
+- KPrototypes: works on the raw mixed table using Huang's cost (Euclidean on
+  numerics, matching on categoricals), so it's the most faithful to the data.
+- Agglomerative on Gower: a second mixed-type approach, and a cross-check on
+  KPrototypes.
 
-The selection between them is made empirically in evaluation.py (internal
-metrics + external agreement + stability), not by fiat.
+Which one wins is decided in evaluation.py from the metrics, not chosen up front.
 """
 
 from __future__ import annotations

@@ -1,16 +1,16 @@
-"""Cluster profiling: turn cluster IDs into interpretable clinical personas.
+"""Turning cluster IDs into readable patient profiles.
 
-A clustering is only *useful* to researchers if each group can be described in
-plain clinical/social terms and acted on. This module characterizes each cluster
-by contrasting its feature distribution against the overall cohort:
+A grouping is only useful if you can describe each group in plain terms and act
+on it. This module characterizes each cluster by comparing it against the whole
+cohort:
 
-- numeric/ordinal features: cluster mean vs cohort mean (standardized effect size)
-- binary symptoms:          prevalence within cluster vs overall
-- categorical SDOH:         dominant category and its lift over baseline
+- numeric/ordinal features: cluster mean vs cohort mean (standardized)
+- binary symptoms: how common the symptom is in the cluster vs overall
+- categorical features: the dominant category and how much it stands out
 
-It then emits a short auto-generated "persona" label per cluster from its most
-distinctive features. This is the bridge from statistics to something a domain
-expert can validate (face validity) and use for targeted interventions.
+From that it writes a short description of each cluster's most distinctive
+features, which is what lets a domain expert look at a group and say whether it
+makes sense.
 """
 
 from __future__ import annotations
